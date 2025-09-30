@@ -1,0 +1,206 @@
+version: '3.8'
+
+services:
+  # Database
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: arbitrage_db
+      POSTGRES_USER: arbitrage_user
+      POSTGRES_PASSWORD: arbitrage_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U arbitrage_user -d arbitrage_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # API Gateway
+  api-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://arbitrage_user:arbitrage_password@postgres:5432/arbitrage_db
+      - REDIS_URL=redis://redis:6379/0
+      - JWT_SECRET_KEY=your-secret-key-change-in-production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./src:/app/src
+    command: uvicorn src.arbitrage.api_gateway.main:app --host 0.0.0.0 --port 8000 --reload
+
+  # Betfair Ingestor
+  betfair-ingestor:
+    build:
+      context: .
+      dockerfile: Dockerfile.ingestor
+    environment:
+      - DATABASE_URL=postgresql://arbitrage_user:arbitrage_password@postgres:5432/arbitrage_db
+      - REDIS_URL=redis://redis:6379/0
+      - BETFAIR_API_KEY=${BETFAIR_API_KEY}
+      - BETFAIR_USERNAME=${BETFAIR_USERNAME}
+      - BETFAIR_PASSWORD=${BETFAIR_PASSWORD}
+      - BETFAIR_APP_KEY=${BETFAIR_APP_KEY}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./src:/app/src
+    command: python -m src.arbitrage.ingestion.betfair_ingestor
+
+  # Odds API Ingestor
+  odds-api-ingestor:
+    build:
+      context: .
+      dockerfile: Dockerfile.ingestor
+    environment:
+      - DATABASE_URL=postgresql://arbitrage_user:arbitrage_password@postgres:5432/arbitrage_db
+      - REDIS_URL=redis://redis:6379/0
+      - ODDS_API_KEY=${ODDS_API_KEY}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./src:/app/src
+    command: python -m src.arbitrage.ingestion.odds_api_ingestor
+
+  # Ukrainian API Ingestor
+  ukrainian-ingestor:
+    build:
+      context: .
+      dockerfile: Dockerfile.ingestor
+    environment:
+      - DATABASE_URL=postgresql://arbitrage_user:arbitrage_password@postgres:5432/arbitrage_db
+      - REDIS_URL=redis://redis:6379/0
+      - ODDS_API_365_KEY=${ODDS_API_365_KEY}
+      - PARIMATCH_API_KEY=${PARIMATCH_API_KEY}
+      - VBET_API_KEY=${VBET_API_KEY}
+      - FAVBET_API_KEY=${FAVBET_API_KEY}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./src:/app/src
+    command: python -m src.arbitrage.ingestion.ukrainian_ingestor
+
+  # Arbitrage Planner
+  planner:
+    build:
+      context: .
+      dockerfile: Dockerfile.planner
+    environment:
+      - DATABASE_URL=postgresql://arbitrage_user:arbitrage_password@postgres:5432/arbitrage_db
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./src:/app/src
+    command: python -m src.arbitrage.planner.main
+
+  # FX Service
+  fx-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.fx
+    environment:
+      - DATABASE_URL=postgresql://arbitrage_user:arbitrage_password@postgres:5432/arbitrage_db
+      - REDIS_URL=redis://redis:6379/0
+      - EXCHANGE_RATES_API_KEY=${EXCHANGE_RATES_API_KEY}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./src:/app/src
+    command: python -m src.arbitrage.fx.main
+
+  # Admin UI
+  admin-ui:
+    build:
+      context: ./admin-ui
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+    depends_on:
+      - api-gateway
+    volumes:
+      - ./admin-ui:/app
+      - /app/node_modules
+
+  # Prometheus
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+
+  # Grafana
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
+
+  # Loki
+  loki:
+    image: grafana/loki:latest
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./monitoring/loki.yml:/etc/loki/local-config.yaml
+    command: -config.file=/etc/loki/local-config.yaml
+
+volumes:
+  postgres_data:
+  redis_data:
+  prometheus_data:
+  grafana_data:
+
+

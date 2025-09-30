@@ -1,0 +1,38 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  # - "first_rules.yml"
+  # - "second_rules.yml"
+
+scrape_configs:
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  - job_name: 'api-gateway'
+    static_configs:
+      - targets: ['api-gateway:8000']
+    metrics_path: '/metrics'
+    scrape_interval: 5s
+
+  - job_name: 'ingestors'
+    static_configs:
+      - targets: ['betfair-ingestor:8001', 'odds-api-ingestor:8002', 'ukrainian-ingestor:8003']
+    metrics_path: '/metrics'
+    scrape_interval: 10s
+
+  - job_name: 'planner'
+    static_configs:
+      - targets: ['planner:8004']
+    metrics_path: '/metrics'
+    scrape_interval: 5s
+
+  - job_name: 'fx-service'
+    static_configs:
+      - targets: ['fx-service:8005']
+    metrics_path: '/metrics'
+    scrape_interval: 30s
+
+

@@ -1,0 +1,13 @@
+event_id,market,outcome,book,price,net_price,commission,is_exchange,currency,min_stake,stake_step,age_ms
+match_1,ML,Team A,Bet365,2.10,2.10,0.0,False,GBP,1.00,0.01,5000
+match_1,ML,Team B,Bet365,1.80,1.80,0.0,False,GBP,1.00,0.01,5000
+match_1,ML,Team A,Betfair,2.20,2.09,0.05,True,GBP,2.00,0.01,3000
+match_1,ML,Team B,Betfair,1.75,1.66,0.05,True,GBP,2.00,0.01,3000
+match_1,ML,Team A,William Hill,2.05,2.05,0.0,False,GBP,1.00,0.01,2000
+match_1,ML,Team B,William Hill,1.85,1.85,0.0,False,GBP,1.00,0.01,2000
+match_2,ML,Team C,Bet365,1.50,1.50,0.0,False,GBP,1.00,0.01,1000
+match_2,ML,Team D,Bet365,2.60,2.60,0.0,False,GBP,1.00,0.01,1000
+match_2,ML,Team C,Betfair,1.55,1.47,0.05,True,GBP,2.00,0.01,800
+match_2,ML,Team D,Betfair,2.70,2.57,0.05,True,GBP,2.00,0.01,800
+
+
